@@ -178,6 +178,7 @@ function renderUsageStats() {
     <p>${u.waybills} photo(s), ${u.calls} API call(s), ≈ ${money(u.cost)} (${money(u.costPerWaybill)} per photo).
       ${u.escalations ? `${u.escalations} re-checked.` : ''} ${u.cachedHits ? `${u.cachedHits} repeat photo(s) reused for free.` : ''}</p>
     <p>Tokens: ${u.inputTokens.toLocaleString()} in (${u.cacheReadTokens.toLocaleString()} from cache), ${u.outputTokens.toLocaleString()} out.</p>
+    ${u.unpriced ? `<p>⚠️ ${u.unpriced} call(s) have no price (not included in the cost). For Gemini, set GEMINI_PRICE_INPUT and GEMINI_PRICE_OUTPUT in .env.</p>` : ''}
     ${fails.length ? `<p><b>Most common failed checks</b> (out of ${firsts} first reading(s)):</p>
     <ul>${fails.map(([k, n]) => `<li>${esc(k)}: <b>${n}</b></li>`).join('')}</ul>` : ''}`;
 }
@@ -319,7 +320,7 @@ function render() {
     warns ? `<span class="chip warn">${warns} with warnings</span>` : '',
     `<span class="chip">Loaded total ${fmtNum(loaded)} L</span>`,
     state.usage && state.usage.calls
-      ? `<span class="chip" title="Estimated from token counts; your Anthropic bill is the final figure.">API today ≈ ${money(state.usage.cost)} · ${state.usage.waybills} photo(s) · ${money(state.usage.costPerWaybill)} each${state.usage.escalations ? ` · ${state.usage.escalations} re-checked` : ''}</span>`
+      ? `<span class="chip" title="Estimated from token counts; your Anthropic / Google bill is the final figure.">API today ≈ ${money(state.usage.cost)} · ${state.usage.waybills} photo(s) · ${money(state.usage.costPerWaybill)} each${state.usage.escalations ? ` · ${state.usage.escalations} re-checked` : ''}${state.usage.unpriced ? ` · ⚠️ ${state.usage.unpriced} call(s) without a price` : ''}</span>`
       : '',
   ].join('');
 }
@@ -714,7 +715,7 @@ window.addEventListener('beforeunload', (e) => {
     $('#serverInfo').textContent = `Model: ${h.model} · effort: ${h.effort}${h.escalateModel ? ` · re-check failed readings with ${h.escalateModel} (${h.escalateEffort})` : ''} · API key: ${h.hasKey ? 'set' : 'MISSING'}${h.mock ? ' · MOCK MODE (sample data, no API calls)' : ''}`;
     const w = $('#keyWarning');
     if (h.mock) { w.hidden = false; w.textContent = 'Mock mode is on: photos are not read, each image returns one of two sample waybills.'; }
-    else if (!h.hasKey) { w.hidden = false; w.textContent = 'The Claude API key is missing. Add ANTHROPIC_API_KEY to the .env file and restart the server.'; }
+    else if (!h.hasKey) { w.hidden = false; w.textContent = `The API key is missing. Add ${(h.missingKeys || ['ANTHROPIC_API_KEY']).join(' and ')} to the .env file and restart the server.`; }
   } catch { /* ignore */ }
   await loadDay(state.day);
   refreshUsage();

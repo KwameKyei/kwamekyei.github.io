@@ -13,8 +13,10 @@ if not exist .env (
   pause
   exit /b 0
 )
-if not exist node_modules (
-  echo Installing dependencies, this takes a minute the first time...
+rem Install packages the first time, and again whenever an update adds a new one.
+call npm ls --omit=dev >nul 2>nul
+if errorlevel 1 (
+  echo Installing dependencies, this takes a minute...
   call npm install --omit=dev
   if errorlevel 1 ( pause & exit /b 1 )
 )

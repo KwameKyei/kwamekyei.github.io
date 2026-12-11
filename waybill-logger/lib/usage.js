@@ -14,12 +14,27 @@ export const PRICES = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
+// Gemini prices aren't built in (they couldn't be checked when this was written): put your
+// model's US$ per million tokens from Google's pricing page in .env. Unset = "unpriced".
+function geminiPrice() {
+  const input = Number(process.env.GEMINI_PRICE_INPUT);
+  const output = Number(process.env.GEMINI_PRICE_OUTPUT);
+  if (!(input >= 0 && output >= 0) || !process.env.GEMINI_PRICE_INPUT || !process.env.GEMINI_PRICE_OUTPUT) return null;
+  const cached = process.env.GEMINI_PRICE_CACHED ? Number(process.env.GEMINI_PRICE_CACHED) : input;
+  return { input, output, cacheRead: cached, cacheWrite: input };
+}
+
 /** Estimated cost in US$ of one response's usage, or null for a model without a price entry. */
 export function estimateCost(model, usage) {
   if (!usage) return 0;
-  const key = Object.keys(PRICES).find((k) => String(model || '').startsWith(k));
-  if (!key) return null;
-  const p = PRICES[key];
+  let p;
+  if (/^gemini-/i.test(String(model || ''))) {
+    p = geminiPrice();
+  } else {
+    const key = Object.keys(PRICES).find((k) => String(model || '').startsWith(k));
+    p = key ? PRICES[key] : null;
+  }
+  if (!p) return null;
   const m = 1e6;
   return (
     ((usage.input_tokens || 0) * p.input +

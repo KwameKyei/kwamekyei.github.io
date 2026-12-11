@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractWaybill, describeError, MODEL, EFFORT, ESCALATE_MODEL, ESCALATE_EFFORT } from './lib/extract.js';
+import { extractWaybill, describeError, missingKeys, MODEL, EFFORT, ESCALATE_MODEL, ESCALATE_EFFORT } from './lib/extract.js';
 import {
   ensureDirs, getSettings, saveSettings, getHistory, saveHistory, listHistoryDays,
   imagePath, detectMediaType, DATA_DIR,
@@ -80,7 +80,8 @@ app.get('/api/health', (req, res) => {
     effort: EFFORT,
     escalateModel: ESCALATE_MODEL,
     escalateEffort: ESCALATE_EFFORT,
-    hasKey: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+    hasKey: missingKeys().length === 0,
+    missingKeys: missingKeys(),
     mock: process.env.MOCK_EXTRACTION === '1',
   });
 });
@@ -177,6 +178,6 @@ const server = app.listen(PORT, HOST, () => {
     }
   }
   if (process.env.MOCK_EXTRACTION === '1') console.log('  MOCK_EXTRACTION=1: images are NOT sent to Claude; sample data is returned.');
-  else if (!process.env.ANTHROPIC_API_KEY) console.log('  WARNING: ANTHROPIC_API_KEY is not set. Add it to .env');
+  else if (missingKeys().length) console.log(`  WARNING: ${missingKeys().join(' and ')} not set. Add it to .env`);
   console.log(`  Model: ${MODEL} (effort ${EFFORT})${ESCALATE_MODEL ? `, re-checks with ${ESCALATE_MODEL} (effort ${ESCALATE_EFFORT})` : ''}\n`);
 });

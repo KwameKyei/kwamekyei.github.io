@@ -1,20 +1,34 @@
-// Sends one waybill image to Claude and returns strict JSON.
+// Sends one waybill image to Claude or Google Gemini and returns strict JSON.
+// The model name decides: "gemini-..." goes to Gemini, anything else to Claude.
 import Anthropic from '@anthropic-ai/sdk';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRow, validateRow, countWaybills } from '../public/shared.js';
 import { estimateCost } from './usage.js';
+import { isGeminiModel, readWithGemini } from './gemini.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // First pass. Every photo is read with this model and effort.
-export const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
-export const EFFORT = process.env.CLAUDE_EFFORT || 'high';
-// Optional second pass: when set, a photo whose first reading fails any check (unreadable or
-// uncertain fields, totals that don't add up, odd waybill number...) is read again with this model.
-export const ESCALATE_MODEL = process.env.CLAUDE_ESCALATE_MODEL || '';
-export const ESCALATE_EFFORT = process.env.CLAUDE_ESCALATE_EFFORT || 'high';
+// AI_* names work for any provider; the older CLAUDE_* names still work.
+const env = (name) => process.env[`AI_${name}`] || process.env[`CLAUDE_${name}`] || '';
+export const MODEL = env('MODEL') || 'claude-opus-5-5';
+export const EFFORT = env('EFFORT') || 'high';
+// Optional second pass: when set, a photo whose first reading fails a check (unreadable fields,
+// totals that don't add up, odd waybill number...) is read again with this model.
+export const ESCALATE_MODEL = env('ESCALATE_MODEL');
+export const ESCALATE_EFFORT = env('ESCALATE_EFFORT') || 'high';
+
+/** API keys the configured models need that are missing from .env (shown in the app and at startup). */
+export function missingKeys(models = [MODEL, ESCALATE_MODEL]) {
+  const need = new Set();
+  for (const m of models.filter(Boolean)) {
+    if (isGeminiModel(m)) { if (!process.env.GEMINI_API_KEY) need.add('GEMINI_API_KEY'); }
+    else if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) need.add('ANTHROPIC_API_KEY');
+  }
+  return [...need];
+}
 
 // Models that accept the server-side refusal fallback parameter. Others are called without it.
 const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2'];
@@ -126,6 +140,13 @@ async function mockExtraction() {
 
 /** One model call: returns { extraction, model, usage }. */
 export async function readWithModel(imageBuffer, mediaType, { model, effort }) {
+  if (isGeminiModel(model)) {
+    return readWithGemini(imageBuffer, mediaType, { model, effort, system: SYSTEM_PROMPT, schema: WAYBILL_SCHEMA });
+  }
+  return readWithClaude(imageBuffer, mediaType, { model, effort });
+}
+
+async function readWithClaude(imageBuffer, mediaType, { model, effort }) {
   const params = {
     model,
     max_tokens: 16000,

@@ -126,6 +126,40 @@ By default this tries three settings: Opus `high` (today's), Opus `low`, and Hai
 
 Every wrong field is listed in `compare-results.csv`. The test itself costs money, roughly what those photos cost today times the number of settings. Pick the cheapest setting with no silent errors.
 
+## Using Google Gemini instead of Claude
+
+The app can read waybills with Google's Gemini models too. The model name decides: a name starting with `gemini-` is sent to Google, anything else to Claude.
+
+1. Create a key at <https://aistudio.google.com/apikey>. Never paste it into a chat or email.
+2. Add these lines at the bottom of `.env`:
+   ```
+   GEMINI_API_KEY=your-gemini-key
+   AI_MODEL=gemini-3.8-flash
+   AI_EFFORT=low
+   GEMINI_PRICE_INPUT=…
+   GEMINI_PRICE_OUTPUT=…
+   ```
+   - `AI_MODEL`: pick a current model from the model list in Google AI Studio. `gemini-3.8-flash` is the one Google's own SDK examples use.
+   - `GEMINI_PRICE_INPUT` / `GEMINI_PRICE_OUTPUT`: that model's US$ per million tokens from Google's Gemini pricing page. Without them, Gemini calls show as "without a price" and are left out of the spend figure.
+3. Restart `start.bat`. The black window shows `Model: gemini-…`.
+
+`AI_MODEL` and `AI_EFFORT` take priority over the older `CLAUDE_MODEL` and `CLAUDE_EFFORT` lines. To go back to Claude, delete the `AI_MODEL` and `AI_EFFORT` lines and restart. Your Claude key stays in `.env`.
+
+You can also mix providers: Gemini first, with failed checks re-read by Claude:
+```
+AI_ESCALATE_MODEL=claude-opus-5-5
+AI_ESCALATE_EFFORT=high
+```
+
+Things to know:
+- Requests are sent with `store: false`, so Google doesn't keep the photo or the answer for later retrieval.
+- Google's **free tier** has daily limits. Its terms for unpaid use can also allow Google to use what you send to improve its products. Check the current terms before sending business documents, and prefer a paid (billing-enabled) key.
+- Gemini hasn't been tried on your waybills yet. Test it against your checked workbook first:
+  ```bat
+  npm run compare -- --photos data\images --limit 20 --truth "C:\path\to\your-workbook.xlsx" --configs "claude-opus-5-5:low,gemini-3.8-flash:low"
+  ```
+  This needs both keys in `.env`.
+
 ## Checks
 
 - The sum of compartment **actual loads** must equal **LOADED GROSS**, and the sum of compartment **ordered** quantities must equal **Order Quantity@20°C**. Compartments showing 0 are empty trailer compartments and are ignored. If any compartment value is unreadable, the total is not checked and you get a warning.
@@ -160,7 +194,10 @@ Matching ignores letter case, extra spaces and punctuation, but otherwise must b
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | (required) | Your Claude API key |
+| `ANTHROPIC_API_KEY` | (required for Claude) | Your Claude API key |
+| `GEMINI_API_KEY` | (required for Gemini) | Your Google Gemini API key |
+| `AI_MODEL` / `AI_EFFORT` | | Model and effort for any provider. Take priority over the `CLAUDE_` names. |
+| `GEMINI_PRICE_INPUT` / `GEMINI_PRICE_OUTPUT` / `GEMINI_PRICE_CACHED` | (unset) | Gemini US$ per million tokens, for the spend figure |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Vision model used to read the waybills |
 | `CLAUDE_EFFORT` | `high` | `low`, `medium`, `high`, `xhigh` or `max`. Higher is more careful, slower and costlier. |
 | `PORT` | `3000` | Port number |
@@ -195,6 +232,7 @@ The automated sample cases (`test/`) cover:
 
 - `shared.test.js`: a clean waybill to the exact 12 copied columns (including the TSV line); an empty compartment being ignored; unreadable fields left blank and highlighted; an unknown company shown in full, then mapped once a short name is saved; a compartment total mismatch; a wrong-day warning; multiple destinations in NOTES; duplicates in the batch and in the workbook; user edits overriding values; no totals check when a compartment is unreadable; sorting; and date formats.
 - `workbook.test.js`: header and last-row detection, appending below the last row, keeping fonts, borders and number formats, copying a formula column down, and the new-file export.
+- `gemini.test.js`: the Gemini request (photo, JSON schema, thinking level, not stored), schema conversion, token counts, error messages, routing by model name, and Gemini prices from `.env`.
 - `cost.test.js`: which readings get re-checked, the two-pass flow (a clean cheap reading is kept, a doubtful one is re-read), cost estimates, and the daily spend totals.
 - `server.test.js`: starts the server in demo mode and exercises upload, re-run, image serving, rejecting a non-image, settings and history.
 
@@ -210,7 +248,8 @@ This prints the raw JSON, the row, the highlights and the checks for each photo.
 
 ```
 server.js            Express server and API routes
-lib/extract.js       Claude prompt, JSON schema, API call
+lib/extract.js       Prompt, JSON schema, Claude call, provider routing, re-check logic
+lib/gemini.js        Google Gemini call (Interactions API)
 lib/workbook.js      Read, append and export .xlsx (ExcelJS)
 lib/store.js         Settings, history and photo files
 public/              Web app (index.html, app.js, style.css)
