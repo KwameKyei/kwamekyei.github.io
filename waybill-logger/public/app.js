@@ -298,7 +298,7 @@ function render() {
     const tds = COLUMNS.map(({ key }) => {
       const flag = b.flags[key];
       const cls = [flag ? `c-${flag}` : '', NUMERIC_KEYS.has(key) ? 'num' : ''].join(' ');
-      const title = flag === 'unmapped' ? 'No short name saved for this. Tap to set one.' : flag === 'blank' ? 'Could not be read. Check the photo and type it in.' : '';
+      const title = flag === 'unmapped' ? 'No short name saved for this. Tap to set one.' : flag === 'blank' ? 'Could not be read. Check the photo and type it in.' : 'Type to correct. Clear the cell to go back to what was read.';
       const val = b.cells[key];
       const label = COLUMNS.find((c) => c.key === key).label;
       return `<td class="${cls}" data-label="${esc(label)}" title="${esc(title)}"><input data-id="${row.id}" data-key="${key}" value="${esc(val)}" ${NUMERIC_KEYS.has(key) ? 'inputmode="numeric"' : ''} size="${Math.max(6, String(val).length + 1)}"></td>`;
@@ -401,7 +401,9 @@ $('#gridBody').addEventListener('change', async (e) => {
       return;
     }
   }
-  row.edits[key] = value;
+  // Clearing a cell removes your edit and shows what was read from the photo again.
+  if (value === '') delete row.edits[key];
+  else row.edits[key] = value;
   render();
   scheduleSave();
 });
