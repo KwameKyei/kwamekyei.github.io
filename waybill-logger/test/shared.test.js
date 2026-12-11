@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   buildRow, validateRow, countWaybills, numberRows, toTSV, buildNotes, formatDayMonth,
-  tabNameForDay, compareWaybills, activeCompartments,
+  tabNameForDay, compareWaybills, activeCompartments, waybillDateIso,
 } from '../public/shared.js';
 import { DEFAULT_SETTINGS } from '../lib/store.js';
 
@@ -102,4 +102,18 @@ test('unreadable date is blank, never guessed', () => {
   const { cells, flags } = buildRow(x, settings);
   assert.equal(cells.date, '');
   assert.equal(flags.date, 'blank');
+});
+
+test('date falls back to the printed year-first date when date_iso is missing or malformed', () => {
+  assert.equal(waybillDateIso({ date_iso: '2026-12-11', date: '' }), '2026-12-11');
+  assert.equal(waybillDateIso({ date_iso: '2026-12-11T00:00:00', date: '' }), '2026-12-11');
+  assert.equal(waybillDateIso({ date_iso: '', date: '2026/12/11' }), '2026-12-11');
+  assert.equal(waybillDateIso({ date_iso: '11-12', date: '2026/12/11' }), '2026-12-11');
+  assert.equal(waybillDateIso({ date_iso: '', date: '2026年12月11日 9:38:42' }), '2026-12-11');
+  // day-first or unreadable printed dates are left blank rather than guessed
+  assert.equal(waybillDateIso({ date_iso: '', date: '11/12/2026' }), '');
+  assert.equal(waybillDateIso({ date_iso: '', date: '2026/1?/11' }), '');
+  const { cells, flags } = buildRow({ ...ok, date_iso: '', date: '2026/12/11' }, settings);
+  assert.equal(cells.date, '11-Dec');
+  assert.equal(flags.date, undefined);
 });

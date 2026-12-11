@@ -60,6 +60,22 @@ export function formatDayMonth(iso) {
   return `${day}-${MONTHS[month - 1]}`;
 }
 
+/**
+ * The waybill's date as YYYY-MM-DD. Uses the model's date_iso when it is well formed; otherwise
+ * reads the date as printed, which SORL prints year first (e.g. "2026/12/11"), so day and month
+ * can't be confused. Anything else returns '' (left blank, never guessed).
+ */
+export function waybillDateIso(x) {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(x?.date_iso ?? '').trim());
+  if (iso && formatDayMonth(`${iso[1]}-${iso[2]}-${iso[3]}`)) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const printed = /^(\d{4})\s*[/.\-年]\s*(\d{1,2})\s*[/.\-月]\s*(\d{1,2})/.exec(String(x?.date ?? '').trim());
+  if (printed) {
+    const out = `${printed[1]}-${printed[2].padStart(2, '0')}-${printed[3].padStart(2, '0')}`;
+    if (formatDayMonth(out)) return out;
+  }
+  return '';
+}
+
 /** ISO date -> sheet tab name "23-11". */
 export function tabNameForDay(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
@@ -121,7 +137,7 @@ export function buildRow(extraction, settings, edits = {}) {
 
   const cells = {
     no: '',
-    date: formatDayMonth(x.date_iso),
+    date: formatDayMonth(waybillDateIso(x)),
     truck: x.truck_number || '',
     orderNo: x.customer_order_number || '',
     waybill: x.waybill_no || '',
