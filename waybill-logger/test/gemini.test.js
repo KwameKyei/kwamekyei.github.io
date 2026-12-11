@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readWithGemini, toGeminiSchema, isGeminiModel } from '../lib/gemini.js';
 import { WAYBILL_SCHEMA, SYSTEM_PROMPT, missingKeys } from '../lib/extract.js';
-import { estimateCost } from '../lib/usage.js';
+import { estimateCost, builtInGeminiPrice } from '../lib/usage.js';
 
 const ok = JSON.parse(fs.readFileSync(new URL('./fixtures/extraction-ok.json', import.meta.url)));
 const fakeAi = (reply) => {
@@ -51,7 +51,7 @@ test('request: photo + prompt, JSON schema, thinking level, not stored at Google
 });
 
 test('effort maps to thinking level', async () => {
-  for (const [effort, level] of [['medium', 'medium'], ['high', 'high'], ['max', 'xhigh']]) {
+  for (const [effort, level] of [['medium', 'medium'], ['high', 'high'], ['xhigh', 'high'], ['max', 'high']]) {
     const ai = fakeAi({ status: 'completed', output_text: JSON.stringify(ok), usage: {} });
     await readWithGemini(Buffer.from('x'), 'image/jpeg', { ...opts(ai), effort });
     assert.equal(ai.calls[0].generation_config.thinking_level, level);
@@ -90,10 +90,16 @@ test('routing, required keys and Gemini prices from .env', () => {
     const usage = { input_tokens: 1_000_000, output_tokens: 1_000_000 };
     delete process.env.GEMINI_PRICE_INPUT;
     delete process.env.GEMINI_PRICE_OUTPUT;
-    assert.equal(estimateCost('gemini-3.8-flash', usage), null, 'unpriced until set');
+    assert.equal(estimateCost('gemini-other-model', usage), null, 'other Gemini models are unpriced until set');
+    // built-in gemini-3.8-flash prices, doubling on 1 Jan 2027
+    assert.deepEqual(builtInGeminiPrice('gemini-3.8-flash', new Date('2026-12-31T12:00:00Z')), { input: 0.75, output: 3.75, cacheRead: 0.075, cacheWrite: 0.75 });
+    assert.deepEqual(builtInGeminiPrice('gemini-3.8-flash', new Date('2027-01-01T00:00:00Z')), { input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite: 1.5 });
+    assert.ok([4.5, 9].includes(estimateCost('gemini-3.8-flash', usage)));
+    // .env overrides
     process.env.GEMINI_PRICE_INPUT = '0.5';
     process.env.GEMINI_PRICE_OUTPUT = '3';
     assert.equal(estimateCost('gemini-3.8-flash', usage), 3.5);
+    assert.equal(estimateCost('gemini-other-model', usage), 3.5);
   } finally {
     process.env = saved;
   }

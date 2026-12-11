@@ -27,8 +27,9 @@ export function toGeminiSchema(node) {
   return out;
 }
 
-// Claude-style effort -> Gemini thinking level.
-const THINKING = { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'xhigh' };
+// Claude-style effort -> Gemini thinking level. gemini-3.8-flash supports low, medium and high
+// (its model page, Dec 2026); "minimal" returns an error, so it is never sent.
+const THINKING = { low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' };
 
 /** Turn SDK/HTTP errors into a short message for the UI. */
 function friendly(err) {

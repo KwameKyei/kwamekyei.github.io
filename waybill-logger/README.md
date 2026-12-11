@@ -136,11 +136,9 @@ The app can read waybills with Google's Gemini models too. The model name decide
    GEMINI_API_KEY=your-gemini-key
    AI_MODEL=gemini-3.8-flash
    AI_EFFORT=low
-   GEMINI_PRICE_INPUT=…
-   GEMINI_PRICE_OUTPUT=…
    ```
-   - `AI_MODEL`: pick a current model from the model list in Google AI Studio. `gemini-3.8-flash` is the one Google's own SDK examples use.
-   - `GEMINI_PRICE_INPUT` / `GEMINI_PRICE_OUTPUT`: that model's US$ per million tokens from Google's Gemini pricing page. Without them, Gemini calls show as "without a price" and are left out of the spend figure.
+   - `gemini-3.8-flash` is a stable model that reads images and supports JSON answers. `AI_EFFORT` can be `low`, `medium` or `high`; higher settings are sent as `high`.
+   - Its paid-tier prices are built in: $0.75 per million input tokens and $3.75 output (thinking included) through 31 December 2026, then $1.50 and $7.50 from 1 January 2027. For another Gemini model, add `GEMINI_PRICE_INPUT=` and `GEMINI_PRICE_OUTPUT=` (US$ per million tokens) from Google's pricing page; without them, its calls show as "without a price".
 3. Restart `start.bat`. The black window shows `Model: gemini-…`.
 
 `AI_MODEL` and `AI_EFFORT` take priority over the older `CLAUDE_MODEL` and `CLAUDE_EFFORT` lines. To go back to Claude, delete the `AI_MODEL` and `AI_EFFORT` lines and restart. Your Claude key stays in `.env`.
@@ -153,7 +151,7 @@ AI_ESCALATE_EFFORT=high
 
 Things to know:
 - Requests are sent with `store: false`, so Google doesn't keep the photo or the answer for later retrieval.
-- Google's **free tier** has daily limits. Its terms for unpaid use can also allow Google to use what you send to improve its products. Check the current terms before sending business documents, and prefer a paid (billing-enabled) key.
+- **Use a paid (billing-enabled) key.** Google's pricing page says free-tier requests **are** used to improve its products, and paid-tier requests are not. The free tier also has daily limits.
 - Gemini hasn't been tried on your waybills yet. Test it against your checked workbook first:
   ```bat
   npm run compare -- --photos data\images --limit 20 --truth "C:\path\to\your-workbook.xlsx" --configs "claude-opus-5-5:low,gemini-3.8-flash:low"
@@ -197,7 +195,7 @@ Matching ignores letter case, extra spaces and punctuation, but otherwise must b
 | `ANTHROPIC_API_KEY` | (required for Claude) | Your Claude API key |
 | `GEMINI_API_KEY` | (required for Gemini) | Your Google Gemini API key |
 | `AI_MODEL` / `AI_EFFORT` | | Model and effort for any provider. Take priority over the `CLAUDE_` names. |
-| `GEMINI_PRICE_INPUT` / `GEMINI_PRICE_OUTPUT` / `GEMINI_PRICE_CACHED` | (unset) | Gemini US$ per million tokens, for the spend figure |
+| `GEMINI_PRICE_INPUT` / `GEMINI_PRICE_OUTPUT` / `GEMINI_PRICE_CACHED` | (built in for gemini-3.8-flash) | Gemini US$ per million tokens, for other models or to override |
 | `CLAUDE_MODEL` | `claude-opus-5-5` | Vision model used to read the waybills |
 | `CLAUDE_EFFORT` | `high` | `low`, `medium`, `high`, `xhigh` or `max`. Higher is more careful, slower and costlier. |
 | `PORT` | `3000` | Port number |

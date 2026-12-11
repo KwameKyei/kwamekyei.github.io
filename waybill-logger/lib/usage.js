@@ -14,14 +14,27 @@ export const PRICES = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
-// Gemini prices aren't built in (they couldn't be checked when this was written): put your
-// model's US$ per million tokens from Google's pricing page in .env. Unset = "unpriced".
-function geminiPrice() {
-  const input = Number(process.env.GEMINI_PRICE_INPUT);
-  const output = Number(process.env.GEMINI_PRICE_OUTPUT);
-  if (!(input >= 0 && output >= 0) || !process.env.GEMINI_PRICE_INPUT || !process.env.GEMINI_PRICE_OUTPUT) return null;
-  const cached = process.env.GEMINI_PRICE_CACHED ? Number(process.env.GEMINI_PRICE_CACHED) : input;
-  return { input, output, cacheRead: cached, cacheWrite: input };
+// Gemini paid-tier prices, US$ per million tokens, from Google's gemini-3.8-flash model page
+// (checked 2026-12-11). Output includes thinking tokens. Prices double on 2027-01-01.
+export function builtInGeminiPrice(model, when = new Date()) {
+  if (!/^gemini-3\.8-flash$/i.test(String(model || ''))) return null;
+  const from2027 = when >= new Date('2027-01-01T00:00:00Z');
+  const p = from2027 ? { input: 1.5, output: 7.5, cacheRead: 0.15 } : { input: 0.75, output: 3.75, cacheRead: 0.075 };
+  return { ...p, cacheWrite: p.input };
+}
+
+// GEMINI_PRICE_INPUT / GEMINI_PRICE_OUTPUT in .env override the built-in prices (needed for
+// other Gemini models). Without either, a Gemini call is "unpriced".
+function geminiPrice(model) {
+  if (process.env.GEMINI_PRICE_INPUT && process.env.GEMINI_PRICE_OUTPUT) {
+    const input = Number(process.env.GEMINI_PRICE_INPUT);
+    const output = Number(process.env.GEMINI_PRICE_OUTPUT);
+    if (input >= 0 && output >= 0) {
+      const cached = process.env.GEMINI_PRICE_CACHED ? Number(process.env.GEMINI_PRICE_CACHED) : input;
+      return { input, output, cacheRead: cached, cacheWrite: input };
+    }
+  }
+  return builtInGeminiPrice(model);
 }
 
 /** Estimated cost in US$ of one response's usage, or null for a model without a price entry. */
@@ -29,7 +42,7 @@ export function estimateCost(model, usage) {
   if (!usage) return 0;
   let p;
   if (/^gemini-/i.test(String(model || ''))) {
-    p = geminiPrice();
+    p = geminiPrice(model);
   } else {
     const key = Object.keys(PRICES).find((k) => String(model || '').startsWith(k));
     p = key ? PRICES[key] : null;
